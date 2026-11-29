@@ -494,6 +494,8 @@ export function trackMap(options: {
   /** Optional start marker position in the 0..100 box. */
   start?: { x: number; y: number };
   sectorMarks?: Array<{ x: number; y: number; label: string }>;
+  /** Corner labels placed from centreline apex coordinates. */
+  turnMarks?: Array<{ x: number; y: number; label: string }>;
   className?: string;
 }): SVGSVGElement {
   const ns = 'http://www.w3.org/2000/svg';
@@ -530,6 +532,31 @@ export function trackMap(options: {
     text.setAttribute('font-family', 'ui-monospace, monospace');
     text.textContent = mark.label;
     svg.append(text);
+  }
+
+  for (const mark of options.turnMarks ?? []) {
+    const group = document.createElementNS(ns, 'g');
+    group.setAttribute('class', 'track-turn-marker');
+    const dot = document.createElementNS(ns, 'circle');
+    dot.setAttribute('cx', String(mark.x));
+    dot.setAttribute('cy', String(mark.y));
+    dot.setAttribute('r', '2.5');
+    dot.setAttribute('fill', options.accent ?? '#ff4a1c');
+    dot.setAttribute('stroke', '#080a0e');
+    dot.setAttribute('stroke-width', '0.8');
+    const text = document.createElementNS(ns, 'text');
+    text.setAttribute('x', String(mark.x + 3));
+    text.setAttribute('y', String(mark.y - 3));
+    text.setAttribute('fill', '#f5f7fa');
+    text.setAttribute('stroke', '#080a0e');
+    text.setAttribute('stroke-width', '1.2');
+    text.setAttribute('paint-order', 'stroke');
+    text.setAttribute('font-size', '4.6');
+    text.setAttribute('font-weight', '800');
+    text.setAttribute('font-family', 'ui-monospace, monospace');
+    text.textContent = mark.label;
+    group.append(dot, text);
+    svg.append(group);
   }
 
   if (options.start) {

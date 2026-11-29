@@ -1,4 +1,6 @@
 import type { ValidationIssue } from '../../core/session';
+import type { TrackGeometry } from '../../core/types';
+import { sampleAt } from '../../core/track';
 import { estimateLapTime, fuelPerLapL, raceDistanceKm, validateConfig } from '../../core/session';
 import { selectCar, selectTrack, setSection, updateQuickRace } from '../../core/state';
 import { CARS, getCar, getCarClass } from '../../data/cars';
@@ -39,6 +41,19 @@ function metric(label: string, value: string, unit?: string): HTMLElement {
   ]);
 }
 
+/** Turn labels are projected from the physical centreline, not painted on an image. */
+function mapTurnMarks(geometry: TrackGeometry): Array<{ x: number; y: number; label: string }> {
+  const { minX, maxX, minZ, maxZ } = geometry.bounds;
+  const span = Math.max(maxX - minX, maxZ - minZ) || 1;
+  const scale = 100 / span;
+  const ox = (100 - (maxX - minX) * scale) / 2;
+  const oy = (100 - (maxZ - minZ) * scale) / 2;
+  return geometry.corners.map((corner, index) => {
+    const apex = sampleAt(geometry, corner.apexS);
+    return { x: ox + (apex.x - minX) * scale, y: oy + (apex.z - minZ) * scale, label: `T${index + 1}` };
+  });
+}
+
 export function renderQuickRace(context: UiContext): HTMLElement {
   const { state, t } = context;
   const car = getCar(state.selection.carId);
@@ -61,6 +76,7 @@ export function renderQuickRace(context: UiContext): HTMLElement {
             accent: spec.accent,
             start: geometry.mapStart,
             sectorMarks: geometry.mapSectors,
+            turnMarks: spec.id === 'daytona' ? mapTurnMarks(geometry) : undefined,
           }),
           h('div', { class: 'map-watermark', text: `${spec.name} · ${(geometry.lengthM / 1000).toFixed(3)} km` }),
         ]),
