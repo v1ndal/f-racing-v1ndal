@@ -231,15 +231,7 @@ export class DriveSession {
       lateral > halfWidth + 3.9 &&
       this.gravelAt(projection.s, projection.lateralM > 0 ? 1 : -1);
     const offTrack = lateral > halfWidth;
-    const roadSample = sampleAt(this.geometry, projection.s);
-    const bankFactor = this.geometry.spec.bankingDeg && Math.abs(roadSample.curvature) > 1e-6
-      ? Math.min(1, Math.abs(roadSample.curvature) * 420)
-      : 0;
-    // The planar tyre model cannot receive a vertical banking force directly.
-    // Give the tyres the equivalent extra cornering grip on the banked oval;
-    // leave straights and all other circuits unchanged.
-    const bankGrip = 1 + 0.25 * bankFactor;
-    this.vehicle.setSurfaceGrip(offTrack ? (gravelHere ? 0.42 : 0.55) : bankGrip);
+    this.vehicle.setSurfaceGrip(offTrack ? (gravelHere ? 0.42 : 0.55) : 1);
 
     // Walls. The car is pushed out of the barrier first, then told how hard it
     // hit; without the push the projection would keep landing outside the track

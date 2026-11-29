@@ -43,6 +43,7 @@ mountApp(document.getElementById('app'));
 check($$('.rail-item').length === 6, 'rail has six sections');
 check(text().includes('Быстрая гонка'), 'quick race screen renders by default');
 check($$('.track-tile').length === 3 && text().includes('Daytona'), 'Daytona and the existing circuits are offered');
+check($$('.track-hero .track-turn-marker').length === 4, 'Daytona map labels all four turns from the track geometry');
 check($('.field-toggle')?.textContent.includes('NASCAR'), 'toggleable NASCAR pack-racing option is shown');
 $('.field-toggle .toggle').dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
 check($('.field-toggle .toggle')?.getAttribute('aria-pressed') === 'false', 'NASCAR pack mode can be switched off');
