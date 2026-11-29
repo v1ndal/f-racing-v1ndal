@@ -8,6 +8,7 @@
  * the car agree about where the road is.
  */
 const { DriveSession } = require('./.out/core/src/game/driveSession.js');
+const { FlagSystem } = require('./.out/core/src/game/flags.js');
 const { Vehicle } = require('./.out/core/src/sim/vehicle.js');
 const { getCar } = require('./.out/core/src/data/cars.js');
 const { getTrackGeometry } = require('./.out/core/src/data/tracks.js');
@@ -26,6 +27,18 @@ const check = (cond, msg, detail = '') => {
     console.log(`  x  ${msg}${detail ? ` (${detail})` : ''}`);
   }
 };
+
+/* ---------------------------------------------------------- race flags -- */
+{
+  const flags = new FlagSystem();
+  check(flags.update(1 / 60, false, [], false) === 'green', 'track is green at session start');
+  check(flags.update(1 / 60, false, [{ type: 'impact', intensity: 0.7 }], false) === 'yellow', 'significant contact triggers a yellow');
+  check(flags.update(11, false, [], false) === 'green', 'yellow clears after the caution period');
+  flags.update(1, false, [], true);
+  check(flags.update(1, false, [], false) === 'checkered', 'checkered flag remains out after the finish');
+  flags.reset();
+  check(flags.flag === 'green', 'reset restores green flag state');
+}
 
 function makeSession(trackId, carId, overrides = {}) {
   const car = getCar(carId);

@@ -11,7 +11,7 @@
 
 /* ------------------------------------------------------------------ cars -- */
 
-export type CarClassId = 'formula4' | 'gt4' | 'gt3' | 'tcr' | 'lmp3' | 'road';
+export type CarClassId = 'formula4' | 'gt4' | 'gt3' | 'tcr' | 'lmp3' | 'road' | 'nascar';
 
 export interface CarClass {
   id: CarClassId;

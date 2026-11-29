@@ -4,6 +4,8 @@ import { getTrackGeometry } from '../../data/tracks';
 import { getCar } from '../../data/cars';
 import { getWeather } from '../../data/weather';
 import { DriveSession } from '../../game/driveSession';
+import { FlagSystem } from '../../game/flags';
+import type { DriveCameraMode } from '../../render/driveScene';
 import { nextCorner } from '../../core/track';
 import { DriveScene } from '../../render/driveScene';
 import { smokeSources, type SmokeSource } from '../../render/tyreSmoke';
@@ -110,6 +112,22 @@ export function openDriveMode(options: DriveModeOptions): void {
   ]);
   const fuelValue = h('span', { text: '—' });
   const fpsBadge = h('span', { class: 'micro drive-fps', text: '' });
+  const flagDisplay = h('div', { class: 'drive-flag is-green', attrs: { role: 'status', 'aria-live': 'polite' } }, [
+    h('span', { class: 'drive-flag-light' }),
+    h('strong', { class: 'drive-flag-name', text: options.state.settings.language === 'ru' ? 'ЗЕЛЁНЫЙ' : 'GREEN' }),
+    h('span', { class: 'drive-flag-message', text: options.state.settings.language === 'ru' ? 'ГОНКА' : 'RACE' }),
+  ]);
+  const cameraNames: Record<DriveCameraMode, string> = options.state.settings.language === 'ru'
+    ? { chase: '3-е лицо', hood: 'Капот', cockpit: 'Кокпит' }
+    : { chase: 'Chase', hood: 'Hood', cockpit: 'Cockpit' };
+  const cameraButtons = (['chase', 'hood', 'cockpit'] as DriveCameraMode[]).map((mode) =>
+    h('button', {
+      class: `drive-camera-button${mode === 'chase' ? ' is-active' : ''}`,
+      attrs: { type: 'button', 'data-camera': mode, 'aria-pressed': String(mode === 'chase') },
+      text: cameraNames[mode],
+    }),
+  );
+  const cameraControl = h('div', { class: 'drive-camera-control', attrs: { 'aria-label': options.state.settings.language === 'ru' ? 'Выбор камеры' : 'Camera view' } }, cameraButtons);
 
   // Next-corner guide. On a circuit where you cannot see the next corner, the
   // two things that actually tell you where to go are the shape of the track on
@@ -245,7 +263,7 @@ export function openDriveMode(options: DriveModeOptions): void {
           h('div', { class: 'drive-sectors' }, sectorEls),
         ]),
       ]),
-      h('div', { class: 'drive-badges' }, [offTrackBadge, aidBadges, sourceBadge, fpsBadge]),
+      h('div', { class: 'drive-badges' }, [flagDisplay, cameraControl, offTrackBadge, aidBadges, sourceBadge, fpsBadge]),
       h('div', { class: 'drive-hud-bottom' }, [
         h('div', { class: 'drive-panel drive-tyres' }, [
           h('div', { class: 'micro', text: t('drive.tyres') }),
@@ -288,6 +306,20 @@ export function openDriveMode(options: DriveModeOptions): void {
     const note = h('div', { class: 'drive-no-webgl', text: t('drive.noWebgl') });
     overlay.append(note);
   }
+
+  const flagSystem = new FlagSystem();
+  const setCamera = (mode: DriveCameraMode) => {
+    scene?.setCameraMode(mode);
+    for (const button of cameraButtons) {
+      const activeMode = button.dataset.camera === mode;
+      button.classList.toggle('is-active', activeMode);
+      button.setAttribute('aria-pressed', String(activeMode));
+    }
+  };
+  cameraButtons.forEach((button) => button.addEventListener('click', () => {
+    const mode = button.dataset.camera as DriveCameraMode | undefined;
+    if (mode) setCamera(mode);
+  }));
 
   // Sound. The click that opened this screen is the user gesture the browser
   // needs, so the context can start here; if the platform still refuses, the
@@ -334,7 +366,12 @@ export function openDriveMode(options: DriveModeOptions): void {
       else togglePause();
     }
     if (event.code === 'KeyP') togglePause();
-    if (event.code === 'KeyR') session.reset();
+    if (event.code === 'KeyR') { session.reset(); flagSystem.reset(); }
+    if (event.code === 'KeyV') {
+      const modes: DriveCameraMode[] = ['chase', 'hood', 'cockpit'];
+      const current = modes.findIndex((mode) => scene?.cameraMode === mode);
+      setCamera(modes[(current + 1) % modes.length]!);
+    }
     if (event.code === 'KeyM') {
       engineAudio.setMuted(!engineAudio.isMuted);
       soundBadge.textContent = engineAudio.isMuted ? t('drive.sound.off') : t('drive.sound.on');
@@ -408,6 +445,16 @@ export function openDriveMode(options: DriveModeOptions): void {
       shiftUp: driveInput.shiftUp,
       shiftDown: driveInput.shiftDown,
     });
+
+    const flag = flagSystem.update(dt, state.timing.offTrack, state.events, session.finished);
+    const flagText = options.state.settings.language === 'ru'
+      ? { green: ['ЗЕЛЁНЫЙ', 'ГОНКА'], yellow: ['ЖЁЛТЫЙ', 'СБРОСИТЬ СКОРОСТЬ · ОБГОН ЗАПРЕЩЁН'], checkered: ['КЛЕТЧАТЫЙ', 'ФИНИШ'] }[flag]
+      : { green: ['GREEN', 'RACE'], yellow: ['YELLOW', 'SLOW DOWN · NO OVERTAKING'], checkered: ['CHECKERED', 'FINISH'] }[flag];
+    flagDisplay.className = `drive-flag is-${flag}`;
+    const flagName = flagDisplay.querySelector('.drive-flag-name');
+    const flagMessage = flagDisplay.querySelector('.drive-flag-message');
+    if (flagName) flagName.textContent = flagText[0];
+    if (flagMessage) flagMessage.textContent = flagText[1];
 
     // Damage first: it is what the player hears and sees, and it changes what
     // the car does next frame.

@@ -21,7 +21,7 @@
  *
  * Run: node scripts/gen-tracks.mjs
  */
-import { writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 
 /* --------------------------------------------------------------- rng --- */
 function mulberry32(seed) {
@@ -58,6 +58,24 @@ const CIRCUITS = [
     straightRange: [480, 720],
     straightBias: 0.45,
     chicaneBias: 0.2,
+  },
+  {
+    id: 'daytona',
+    seed: 20261129,
+    name: 'Daytona International Speedway',
+    city: 'Daytona Beach',
+    country: 'United States',
+    countryCode: 'US',
+    direction: 'cw',
+    targetLengthM: 5730,
+    widthM: 15,
+    elevationM: 8,
+    rotateDeg: 0,
+    cornerRange: [12, 15],
+    radiusRange: [38, 240],
+    straightRange: [330, 900],
+    straightBias: 0.63,
+    chicaneBias: 0.3,
   },
   {
     // Not searched: Monza with the Rettifilo chicane (real turns 1–2) removed,
@@ -786,4 +804,5 @@ const preview = results.map((r) => ({
 }));
 
 writeFileSync(new URL('../src/data/track-layouts.json', import.meta.url), JSON.stringify(layouts, null, 1) + '\n');
+mkdirSync(new URL('../tmp/', import.meta.url), { recursive: true });
 writeFileSync(new URL('../tmp/track-preview.json', import.meta.url), JSON.stringify(preview, null, 1));

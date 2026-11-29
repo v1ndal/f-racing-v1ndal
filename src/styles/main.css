@@ -1745,3 +1745,39 @@ body.is-driving { overflow: hidden; }
 }
 
 body.reduce-motion * { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+
+/* Race control and camera selection: compact, high-contrast controls that stay
+   crisp over the 3D picture instead of becoming another translucent blur. */
+.drive-flag {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 30px;
+  padding: 5px 10px;
+  border: 1px solid rgba(105, 222, 148, .4);
+  border-radius: 3px;
+  background: rgba(8, 18, 13, .92);
+  color: #a9f2bd;
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: .055em;
+  white-space: nowrap;
+  box-shadow: 0 4px 16px rgba(0,0,0,.22);
+}
+.drive-flag-light { width: 8px; height: 8px; flex: none; border-radius: 50%; background: #55df83; box-shadow: 0 0 10px currentColor; }
+.drive-flag-name { font-weight: 800; }
+.drive-flag-message { color: rgba(230,238,232,.72); }
+.drive-flag.is-yellow { border-color: rgba(255,199,57,.62); background: rgba(35,27,7,.95); color: #ffd45c; animation: flag-pulse 1s ease-in-out infinite alternate; }
+.drive-flag.is-yellow .drive-flag-light { background: #ffd13e; }
+.drive-flag.is-checkered { border-color: rgba(255,255,255,.72); background: repeating-conic-gradient(#222 0 25%, #eee 0 50%) 50% / 12px 12px; color: #fff; text-shadow: 0 1px 3px #000; }
+.drive-flag.is-checkered .drive-flag-light { background: #fff; }
+@keyframes flag-pulse { to { box-shadow: 0 0 20px rgba(255,202,55,.22); } }
+.drive-camera-control { display: inline-flex; align-items: center; gap: 3px; padding: 3px; border: 1px solid rgba(231,238,246,.22); border-radius: 4px; background: rgba(6,9,14,.9); }
+.drive-camera-button { border: 0; border-radius: 2px; padding: 6px 9px; background: transparent; color: #aeb8c5; font-family: var(--mono); font-size: 10px; cursor: pointer; transition: color .16s, background .16s; white-space: nowrap; }
+.drive-camera-button:hover { color: #fff; background: rgba(255,255,255,.09); }
+.drive-camera-button.is-active { color: #fff; background: var(--accent); box-shadow: 0 2px 8px rgba(255,61,31,.32); }
+@media (max-width: 780px) {
+  .drive-camera-control { position: fixed; top: 13px; left: 50%; transform: translateX(-50%); z-index: 20; }
+  .drive-camera-button { padding: 7px 10px; }
+  .drive-flag-message { display: none; }
+}
