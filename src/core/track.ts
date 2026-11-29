@@ -177,11 +177,13 @@ function findStartIndex(samples: TrackSample[], step: number): number {
  * gentle geometry of a long straight; runs shorter than 18 m are treated as
  * sampling artefacts rather than corners.
  */
-function detectCorners(samples: TrackSample[], step: number): Corner[] {
+function detectCorners(samples: TrackSample[], step: number, bankedOval = false): Corner[] {
   const n = samples.length;
-  const threshold = 1 / 450;
+  // Banked oval turn-in / transition geometry has several very short low-curvature
+  // patches inside a single named turn. Join those into the four sporting turns.
+  const threshold = 1 / (bankedOval ? 500 : 450);
   const isCorner = samples.map((s) => Math.abs(s.curvature) > threshold);
-  const maxGap = Math.round(6 / step);
+  const maxGap = Math.round((bankedOval ? 55 : 6) / step);
   const minRunSamples = Math.round(18 / step);
 
   // Collect corner runs, merging through short gaps (kerb-to-kerb kinks).
@@ -378,7 +380,7 @@ export function buildTrackGeometry(spec: TrackSpec): TrackGeometry {
   const startIndex = findStartIndex(samples, step);
   const rotated = rotateSamples(samples, startIndex, total, step);
 
-  const corners = detectCorners(rotated, step).map((corner, index) => {
+  const corners = detectCorners(rotated, step, Boolean(spec.bankingDeg)).map((corner, index) => {
     const name = spec.cornerNames?.[index];
     return name ? { ...corner, label: name } : corner;
   });

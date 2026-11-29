@@ -18,9 +18,8 @@ import { rulesetForPreset, defaultWeekendSessions } from '../data/rulesets';
  */
 
 const STORAGE_KEY = 'fracing.appstate.v1';
-// 3: the circuit list shrank to Volkovo and Monza, so a saved selection (or a
-// weekend plan) can point at a track that no longer exists.
-const SCHEMA_VERSION = 3;
+// 4: add a toggleable NASCAR race mode and make the Cup car / Daytona oval the default.
+const SCHEMA_VERSION = 4;
 
 export const DEFAULT_PROFILE: Profile = {
   driverName: 'Alex Volkov',
@@ -65,9 +64,10 @@ export function createDefaultState(): AppState {
     version: SCHEMA_VERSION,
     profile: { ...DEFAULT_PROFILE },
     settings: { ...DEFAULT_SETTINGS, assists: { ...DEFAULT_SETTINGS.assists } },
-    selection: { carId: 'falcon-gt3r', trackId: 'volkovo' },
+    selection: { carId: 'falcon-cup-nextgen', trackId: 'daytona' },
     setups: {},
     quickRace: {
+      nascarMode: true,
       opponents: 12,
       difficulty: 62,
       laps: 12,

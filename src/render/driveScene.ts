@@ -6,6 +6,7 @@ import {
   type DressingCounts,
 } from './trackDressing';
 import { ChaseCamera } from './chaseCamera';
+import type { OpponentState } from '../game/opponents';
 import { SmokeSystem, type SmokeSource } from './tyreSmoke';
 import {
   buildKerbGeometry,
@@ -33,6 +34,7 @@ export type DriveCameraMode = 'chase' | 'hood' | 'cockpit';
 export interface DriveSceneOptions {
   geometry: TrackGeometry;
   car: CarSpec;
+  opponentCount?: number;
 }
 
 const CAR_ACCENT: Record<string, number> = {
@@ -99,6 +101,8 @@ export class DriveScene {
   private camera: THREE.PerspectiveCamera;
   private carGroup = new THREE.Group();
   private wheels: THREE.Object3D[] = [];
+  private opponentCars: THREE.Group[] = [];
+  private opponentWheels: THREE.Object3D[][] = [];
   private wheelPivots: THREE.Object3D[] = [];
   private brakeLights: THREE.Mesh[] = [];
   private chase = new ChaseCamera();
@@ -152,6 +156,7 @@ export class DriveScene {
     this.scene.background = new THREE.Color(0x8ea9c2);
 
     this.camera = new THREE.PerspectiveCamera(62, 1, 0.3, 4000);
+    this.camera.up.set(0, 1, 0);
 
     const hemi = new THREE.HemisphereLight(0xdce9ff, 0x30402c, 0.95);
     this.scene.add(hemi);
@@ -173,6 +178,7 @@ export class DriveScene {
     this.buildTerrain();
     this.buildTrack();
     this.buildCar();
+    this.buildOpponents(options.opponentCount ?? 0);
     this.collectParts();
     this.scene.add(this.carGroup);
 
@@ -426,6 +432,7 @@ export class DriveScene {
       [length * 0.39, height * 0.32], [length * 0.46, height * 0.25],
       [length * 0.47, height * 0.17],
     ], bodyDepth), bodyMaterial);
+    hull.name = 'hull';
     hull.castShadow = true;
     hull.receiveShadow = true;
     this.carGroup.add(hull);
@@ -479,6 +486,7 @@ export class DriveScene {
     const roofMaterial = new THREE.MeshStandardMaterial({ color: accent, roughness: 0.34, metalness: 0.3 });
     const roof = new THREE.Mesh(new THREE.BoxGeometry(length * 0.19, height * 0.07, widthBody * 0.54), roofMaterial);
     roof.position.set(-length * 0.04, height * 0.99, 0);
+    roof.name = 'roof';
     roof.castShadow = true;
     this.carGroup.add(roof);
     const windshield = new THREE.Mesh(new THREE.BoxGeometry(length * 0.15, 0.035, widthBody * 0.62), windowMaterial);
@@ -581,10 +589,11 @@ export class DriveScene {
       [-wheelbase * 0.5, 1],
       [-wheelbase * 0.5, -1],
     ];
-    for (const [x, side] of positions) {
+    for (const [wheelIndex, [x, side]] of positions.entries()) {
       const pivot = new THREE.Object3D();
       pivot.position.set(x, radius, (side * trackWidth) / 2);
       const wheel = new THREE.Mesh(wheelGeometry, tyreMaterial);
+      wheel.name = `rolling-wheel-${wheelIndex}`;
       wheel.castShadow = true;
       const rim = new THREE.Mesh(rimGeometry, rimMaterial);
       wheel.add(rim);
@@ -653,6 +662,51 @@ export class DriveScene {
     this.smokeAlpha.setUsage(THREE.DynamicDrawUsage);
     this.smokeMesh.geometry.setAttribute('instanceAlpha', this.smokeAlpha);
     this.scene.add(this.smokeMesh);
+  }
+
+  /** Render the lightweight opponent field with copies of the selected car. */
+  private buildOpponents(count: number): void {
+    const palette = [0x2c74d8, 0xe34a35, 0xf2b12c, 0x39aa77, 0x8d63cd, 0xd95d9c, 0x42a8bd, 0xe27b2e];
+    for (let i = 0; i < Math.min(30, count); i += 1) {
+      const opponent = this.carGroup.clone(true);
+      const paint = palette[i % palette.length]!;
+      opponent.traverse((object) => {
+        if (!(object instanceof THREE.Mesh)) return;
+        object.material = Array.isArray(object.material)
+          ? object.material.map((material) => material.clone())
+          : object.material.clone();
+        if (object.name === 'hull' || object.name === 'nose' || object.name === 'roof') {
+          const materials = Array.isArray(object.material) ? object.material : [object.material];
+          for (const material of materials) {
+            if ('color' in material) (material as THREE.MeshStandardMaterial).color.setHex(paint);
+          }
+        }
+      });
+      opponent.name = `opponent-${i + 1}`;
+      opponent.visible = false;
+      this.opponentCars.push(opponent);
+      const rolling: THREE.Object3D[] = [];
+      for (let wheel = 0; wheel < 4; wheel += 1) {
+        const mesh = opponent.getObjectByName(`rolling-wheel-${wheel}`);
+        if (mesh) rolling.push(mesh);
+      }
+      this.opponentWheels.push(rolling);
+      this.scene.add(opponent);
+    }
+  }
+
+  private updateOpponents(states: readonly OpponentState[], dt: number): void {
+    for (let index = 0; index < this.opponentCars.length; index += 1) {
+      const mesh = this.opponentCars[index]!;
+      const state = states[index];
+      if (!state) { mesh.visible = false; continue; }
+      mesh.visible = true;
+      mesh.position.set(state.x, state.elevationM, toRenderZ(state.z));
+      mesh.rotation.set(0, state.yaw, 0);
+      for (const wheel of this.opponentWheels[index] ?? []) {
+        wheel.rotation.z -= ((state.speedMs / 0.34) * dt) % (Math.PI * 2);
+      }
+    }
   }
 
   /**
@@ -756,6 +810,8 @@ export class DriveScene {
     rpm: number;
     /** Sign posts the car has knocked over, by index. */
     knockedSigns?: readonly number[];
+    /** Kinematic opponent field positions. */
+    opponents?: readonly OpponentState[];
     /** Present once the session knows about damage. */
     damage?: {
       detached: readonly string[];
@@ -767,13 +823,14 @@ export class DriveScene {
     if (this.disposed) return;
 
     if (state.damage) this.applyDamage(state.damage);
+    this.updateOpponents(state.opponents ?? [], dt);
     for (const index of state.knockedSigns ?? []) this.knockSign(index);
     this.carGroup.position.set(state.x, state.elevationM, toRenderZ(state.z));
     this.carGroup.rotation.y = state.yaw;
     // Pitch the body with longitudinal load for a little life (visual only).
     const pitch = Math.max(-0.06, Math.min(0.06, (state.brake - state.throttle) * 0.035));
-    this.carGroup.rotation.z = 0;
-    this.carGroup.rotation.x = pitch;
+    this.carGroup.rotation.x = 0;
+    this.carGroup.rotation.z = -pitch;
 
     for (let i = 0; i < 4; i++) {
       const wheel = this.wheels[i]!;
@@ -803,6 +860,7 @@ export class DriveScene {
       const pose = this.chase.update(car, dt);
       this.camera.position.copy(pose.position);
       this.chase.lookAt(car, this.chaseTarget);
+      this.camera.up.set(0, 1, 0);
       this.camera.lookAt(this.chaseTarget);
     } else {
       const proportions = bodyProportions(this.options.car);
@@ -823,6 +881,7 @@ export class DriveScene {
         state.elevationM + localHeight - (cockpit ? 0.3 : 0.5),
         toRenderZ(state.z) - Math.sin(state.yaw) * lookAhead,
       );
+      this.camera.up.set(0, 1, 0);
       this.camera.lookAt(this.cameraLookTarget);
     }
 

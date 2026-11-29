@@ -541,6 +541,15 @@ for (const trackId of ['monza', 'volkovo']) {
       Math.abs(railPosition.getZ(0) - toRenderZ(first.z + Math.cos(first.heading) * (monza.spec.widthM / 2 + 21))) < 0.01,
     'barrier geometry mirrors z exactly once',
   );
+
+  const daytona = getTrackGeometry('daytona');
+  const bankedRoad = buildTrackRibbon(daytona, { widthM: daytona.spec.widthM, liftM: 0 });
+  const roadPositions = bankedRoad.getAttribute('position');
+  const sampleIndex = daytona.samples.findIndex((sample) => Math.abs(sample.curvature) > 0.002);
+  check(
+    sampleIndex >= 0 && Math.abs(roadPositions.getY(sampleIndex * 2) - roadPositions.getY(sampleIndex * 2 + 1)) > 5,
+    'Daytona asphalt carries visible 31-degree banking across the oval',
+  );
 }
 
 /* ------------------------------------------------------- interface fit -- */

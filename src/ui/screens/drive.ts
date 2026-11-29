@@ -5,6 +5,7 @@ import { getCar } from '../../data/cars';
 import { getWeather } from '../../data/weather';
 import { DriveSession } from '../../game/driveSession';
 import { FlagSystem } from '../../game/flags';
+import { OpponentField } from '../../game/opponents';
 import type { DriveCameraMode } from '../../render/driveScene';
 import { nextCorner } from '../../core/track';
 import { DriveScene } from '../../render/driveScene';
@@ -59,6 +60,8 @@ export function openDriveMode(options: DriveModeOptions): void {
   const weather: WeatherPreset = getWeather(options.weatherId as WeatherPreset['id']);
   const setup = defaultSetup(car, geometry);
   void setupKey(car.id, geometry.spec.id);
+
+  const opponentField = new OpponentField(geometry, car, options.state.quickRace.opponents, options.state.quickRace.difficulty, options.state.quickRace.nascarMode);
 
   const session = new DriveSession({
     car,
@@ -166,6 +169,14 @@ export function openDriveMode(options: DriveModeOptions): void {
     start: geometry.mapStart,
     className: 'drive-map-svg',
   });
+  const opponentDots = Array.from({ length: options.state.quickRace.opponents }, (_, index) => {
+    const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+    dot.setAttribute('r', '1.65');
+    dot.setAttribute('class', 'drive-map-opponent');
+    dot.setAttribute('data-opponent', String(index));
+    return dot;
+  });
+  trackMapSvg.append(...opponentDots);
   const carDot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
   carDot.setAttribute('r', '3.1');
   carDot.setAttribute('class', 'drive-map-car');
@@ -299,7 +310,7 @@ export function openDriveMode(options: DriveModeOptions): void {
 
   let scene: DriveScene | null = null;
   try {
-    scene = new DriveScene(canvas, { geometry, car });
+    scene = new DriveScene(canvas, { geometry, car, opponentCount: opponentField.cars.length });
   } catch (error) {
     console.warn('[f-racing] driving renderer unavailable', error);
     overlay.classList.add('no-webgl');
@@ -345,6 +356,8 @@ export function openDriveMode(options: DriveModeOptions): void {
   let frames = 0;
   let fpsClock = 0;
   let lastSpeedMs = 0;
+  let playerS = 0;
+  let playerLateralM = 0;
 
   const togglePause = () => {
     paused = !paused;
@@ -366,7 +379,7 @@ export function openDriveMode(options: DriveModeOptions): void {
       else togglePause();
     }
     if (event.code === 'KeyP') togglePause();
-    if (event.code === 'KeyR') { session.reset(); flagSystem.reset(); }
+    if (event.code === 'KeyR') { session.reset(); flagSystem.reset(); opponentField.reset(); }
     if (event.code === 'KeyV') {
       const modes: DriveCameraMode[] = ['chase', 'hood', 'cockpit'];
       const current = modes.findIndex((mode) => scene?.cameraMode === mode);
@@ -435,6 +448,16 @@ export function openDriveMode(options: DriveModeOptions): void {
     if (paused) {
       driveInput = { ...driveInput, throttle: 0, brake: 1, steer: driveInput.steer };
     }
+    const cautionActive = flagSystem.flag === 'yellow';
+    const opponentStates = opponentField.update(paused ? 0 : dt, cautionActive);
+    session.vehicle.setCarAhead(opponentField.wakeFor(playerS, playerLateralM));
+    if (options.state.quickRace.nascarMode && cautionActive && lastSpeedMs > 22.2) {
+      driveInput = {
+        ...driveInput,
+        throttle: 0,
+        brake: Math.max(driveInput.brake, Math.min(0.8, 0.3 + (lastSpeedMs - 22.2) / 35)),
+      };
+    }
 
     const state = session.update(dt, {
       steer: driveInput.steer,
@@ -446,6 +469,8 @@ export function openDriveMode(options: DriveModeOptions): void {
       shiftDown: driveInput.shiftDown,
     });
 
+    playerS = state.timing.s;
+    playerLateralM = state.timing.lateralM;
     const flag = flagSystem.update(dt, state.timing.offTrack, state.events, session.finished);
     const flagText = options.state.settings.language === 'ru'
       ? { green: ['ЗЕЛЁНЫЙ', 'ГОНКА'], yellow: ['ЖЁЛТЫЙ', 'СБРОСИТЬ СКОРОСТЬ · ОБГОН ЗАПРЕЩЁН'], checkered: ['КЛЕТЧАТЫЙ', 'ФИНИШ'] }[flag]
@@ -503,6 +528,13 @@ export function openDriveMode(options: DriveModeOptions): void {
       { surface: smokeSurface, trackTempC: weather.trackTempC },
     );
 
+    opponentStates.forEach((opponent, index) => {
+      const dot = opponentDots[index];
+      if (!dot) return;
+      dot.setAttribute('cx', String(mapOx + (opponent.x - bounds.minX) * mapScale));
+      dot.setAttribute('cy', String(mapOy + (opponent.z - bounds.minZ) * mapScale));
+    });
+
     scene?.render(
       {
         x: state.telemetry.x,
@@ -523,6 +555,7 @@ export function openDriveMode(options: DriveModeOptions): void {
         rpm: state.telemetry.rpm,
         damage: state.damage,
         knockedSigns,
+        opponents: opponentStates,
       },
       dt,
     );

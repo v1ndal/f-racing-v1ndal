@@ -16,6 +16,15 @@ export function sampleNormal(sample: TrackSample): { nx: number; nz: number } {
   return { nx: -Math.sin(sample.heading), nz: Math.cos(sample.heading) };
 }
 
+/** Height across a banked circuit surface at signed lateral distance. */
+function bankingHeight(sample: TrackSample, lateralM: number, bankingDeg = 0): number {
+  if (bankingDeg <= 0 || Math.abs(sample.curvature) < 1e-6) return 0;
+  const settled = Math.min(1, Math.abs(sample.curvature) * 420);
+  const angle = (bankingDeg * Math.PI / 180) * settled;
+  // The outside of a turn is raised; positive curvature turns left.
+  return -Math.sign(sample.curvature) * lateralM * Math.tan(angle);
+}
+
 export interface RibbonOptions {
   widthM: number;
   /** Vertical offset so the ribbon does not z-fight with the ground. */
@@ -60,11 +69,13 @@ export function buildTrackRibbon(geometry: TrackGeometry, options: RibbonOptions
     const y = sample.elevationM + lift;
     const centreX = sample.x + nx * offset;
     const centreZ = sample.z + nz * offset;
+    const lateralLeft = offset + half;
+    const lateralRight = offset - half;
     positions[i * 6 + 0] = centreX + nx * half;
-    positions[i * 6 + 1] = y;
+    positions[i * 6 + 1] = y + bankingHeight(sample, lateralLeft, geometry.spec.bankingDeg);
     positions[i * 6 + 2] = toRenderZ(centreZ + nz * half);
     positions[i * 6 + 3] = centreX - nx * half;
-    positions[i * 6 + 4] = y;
+    positions[i * 6 + 4] = y + bankingHeight(sample, lateralRight, geometry.spec.bankingDeg);
     positions[i * 6 + 5] = toRenderZ(centreZ - nz * half);
     uvs[i * 4 + 0] = 0;
     uvs[i * 4 + 1] = sample.s / 8;
@@ -147,10 +158,11 @@ export function buildKerbGeometry(
       const { nx, nz } = sampleNormal(sample);
       const inner = (trackWidthM / 2 - 0.05) * side;
       const outer = (trackWidthM / 2 + kerbWidth) * side;
-      const y = sample.elevationM + lift;
+      const innerY = sample.elevationM + lift + bankingHeight(sample, inner, geometry.spec.bankingDeg);
+      const outerY = sample.elevationM + lift + bankingHeight(sample, outer, geometry.spec.bankingDeg);
       positions.push(
-        sample.x + nx * inner, y, toRenderZ(sample.z + nz * inner),
-        sample.x + nx * outer, y, toRenderZ(sample.z + nz * outer),
+        sample.x + nx * inner, innerY, toRenderZ(sample.z + nz * inner),
+        sample.x + nx * outer, outerY, toRenderZ(sample.z + nz * outer),
       );
       colors.push(colour.r, colour.g, colour.b, colour.r, colour.g, colour.b);
     }
@@ -219,7 +231,7 @@ export function buildChequerGeometry(
 
   const point = (along: number, across: number): [number, number, number] => [
     start.x + fx * along + nx * across,
-    start.elevationM + lift,
+    start.elevationM + lift + bankingHeight(start, across, geometry.spec.bankingDeg),
     toRenderZ(start.z + fz * along + nz * across),
   ];
 
@@ -374,6 +386,7 @@ export function terrainHeightAt(field: TerrainField, x: number, z: number): numb
   const { control, controlIndex, stride, halfWidth, edgeElevation, geometry } = field;
   let nearest = Infinity;
   let nearestControl = 0;
+  let nearestSample = control[0]!;
   for (let i = 0; i < control.length; i++) {
     const sample = control[i]!;
     const dx = sample.x - x;
@@ -382,6 +395,7 @@ export function terrainHeightAt(field: TerrainField, x: number, z: number): numb
     if (distanceSquared < nearest) {
       nearest = distanceSquared;
       nearestControl = i;
+      nearestSample = sample;
     }
   }
   const coarseDistance = Math.sqrt(nearest);
@@ -405,6 +419,7 @@ export function terrainHeightAt(field: TerrainField, x: number, z: number): numb
       if (distanceSquared < nearest) {
         nearest = distanceSquared;
         nearestElevation = sample.elevationM;
+        nearestSample = sample;
       }
     }
     distance = Math.sqrt(nearest);
@@ -429,6 +444,13 @@ export function terrainHeightAt(field: TerrainField, x: number, z: number): numb
     const eased = blend * blend * (3 - 2 * blend);
     const sink = 0.09 + 0.5 * (1 - eased);
     height = nearestElevation * (1 - eased) + smooth * eased - sink;
+  }
+
+  if (geometry.spec.bankingDeg && distance < halfWidth + 35) {
+    const { nx, nz } = sampleNormal(nearestSample);
+    const lateral = (x - nearestSample.x) * nx + (z - nearestSample.z) * nz;
+    const bankFade = Math.max(0, 1 - Math.max(0, distance - (halfWidth + 7)) / 28);
+    height += bankingHeight(nearestSample, lateral, geometry.spec.bankingDeg) * bankFade;
   }
 
   // Settle to the flat far field. This is a slope of the same continuous mesh,

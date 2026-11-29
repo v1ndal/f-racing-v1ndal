@@ -9,6 +9,7 @@
  */
 const { DriveSession } = require('./.out/core/src/game/driveSession.js');
 const { FlagSystem } = require('./.out/core/src/game/flags.js');
+const { OpponentField } = require('./.out/core/src/game/opponents.js');
 const { Vehicle } = require('./.out/core/src/sim/vehicle.js');
 const { getCar } = require('./.out/core/src/data/cars.js');
 const { getTrackGeometry } = require('./.out/core/src/data/tracks.js');
@@ -27,6 +28,23 @@ const check = (cond, msg, detail = '') => {
     console.log(`  x  ${msg}${detail ? ` (${detail})` : ''}`);
   }
 };
+
+/* ---------------------------------------------------------- AI field -- */
+{
+  const geometry = getTrackGeometry('daytona');
+  const car = getCar('falcon-cup-nextgen');
+  const pack = new OpponentField(geometry, car, 8, 65, true);
+  check(pack.cars.length === 8, 'configured number of AI cars is spawned');
+  check(pack.wakeFor(0)?.gapM !== undefined, 'opponent positions feed the slipstream model');
+  for (let i = 0; i < 100; i += 1) pack.update(0.1, false);
+  check(pack.cars.every((opponent) => opponent.speedMs > 0 && opponent.speedMs < car.topSpeedKph / 3.6), 'AI cars accelerate and pace themselves on the oval');
+  for (let i = 0; i < 100; i += 1) pack.update(0.1, true);
+  check(pack.cars.every((opponent) => opponent.speedMs <= 25), 'NASCAR caution compresses the field to pace speed');
+  pack.reset();
+  check(pack.cars.every((opponent) => opponent.speedMs === 0), 'reset places the AI field back on the grid');
+  const ordinary = new OpponentField(geometry, car, 2, 50, false);
+  check(!ordinary.nascarMode && ordinary.cars.length === 2, 'NASCAR pack behavior can be disabled while AI remains available');
+}
 
 /* ---------------------------------------------------------- race flags -- */
 {
