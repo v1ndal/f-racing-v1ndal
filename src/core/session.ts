@@ -87,14 +87,16 @@ export function buildSessionRequest(
     mode === 'weekend' ? getWeather(state.weekend.weatherId) : getWeather(state.quickRace.weatherId);
   const timeOfDay = mode === 'weekend' ? state.weekend.timeOfDay : state.quickRace.timeOfDay;
   const sessions = buildSessionsForMode(state, mode);
+  const nascarMode = mode === 'quick-race' && Boolean(state.quickRace.nascarMode);
   const seedInput = `${mode}|${car.id}|${track.spec.id}|${weather.id}|${timeOfDay}|${
     mode === 'weekend' ? state.weekend.seed : state.quickRace.difficulty
-  }|${sessions.map((s) => `${s.id}:${s.laps}:${s.durationMin}`).join(',')}`;
+  }|${nascarMode ? 'nascar' : 'open'}|${state.quickRace.opponents}|${sessions.map((s) => `${s.id}:${s.laps}:${s.durationMin}`).join(',')}`;
 
   return {
     id: `session-${Date.now().toString(36)}`,
     createdAt: Date.now(),
     mode,
+    nascarMode,
     car,
     track: track.spec,
     ruleset: structuredClone(state.ruleset),

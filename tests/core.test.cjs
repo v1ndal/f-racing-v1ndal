@@ -11,7 +11,14 @@ for (const spec of TRACK_SPECS) {
   const step = g.samples[1].s - g.samples[0].s;
   console.log(`\n${spec.name}  ${(g.lengthM/1000).toFixed(3)} km · ${g.corners.length} corners · longest ${Math.round(g.longestStraightM)} m`);
   check(g.samples.length > 500, `sampled ${g.samples.length} points at ~${step.toFixed(2)} m`);
-  check(g.corners.length >= 8 && g.corners.length <= 25, `corner count ${g.corners.length} in range`);
+  const cornersValid = spec.id === 'daytona'
+    ? g.corners.length === 4
+    : g.corners.length >= 8 && g.corners.length <= 25;
+  check(cornersValid, spec.id === 'daytona' ? 'oval has four banked turns' : `corner count ${g.corners.length} in range`);
+  if (spec.id === 'daytona') {
+    check(Math.abs(g.lengthM - 4023) < 8, 'Daytona has the 4.023 km oval distance');
+    check(g.spec.bankingDeg === 31 && g.longestStraightM > 500, 'Daytona carries high-banked oval metadata and long straights');
+  }
   check(g.corners.every(c => c.radiusM > 10 && c.radiusM < 5000), 'every corner has a sane radius');
   check(g.corners.every(c => c.angleDeg > 3), 'every corner turns the car');
   check(g.sectorSplitsM[0] < g.sectorSplitsM[1] && g.sectorSplitsM[1] < g.lengthM, 'sector splits ordered');
@@ -61,7 +68,7 @@ const base = {
 const qr = buildSessionRequest(base, 'quick-race');
 check(qr.car.id === 'falcon-gt3r' && qr.track.id === 'monza', 'quick race carries selection');
 check(qr.sessions.length === 1 && qr.sessions[0].laps === 12, 'quick race has one 12-lap race');
-check(qr.seed === seedFromString(`quick-race|falcon-gt3r|monza|dry-clear|14:00|62|quick-race:12:0`), 'seed is deterministic');
+check(qr.seed === seedFromString(`quick-race|falcon-gt3r|monza|dry-clear|14:00|62|open|12|quick-race:12:0`), 'seed is deterministic');
 check(JSON.stringify(buildSessionRequest(base, 'quick-race').sessions) === JSON.stringify(qr.sessions), 'same state -> same sessions');
 
 const wk = buildSessionRequest(base, 'weekend');

@@ -32,6 +32,7 @@
     "../src/data/rulesets.ts",
     "../src/game/driveSession.ts",
     "../src/game/flags.ts",
+    "../src/game/opponents.ts",
     "../src/render/trackMesh.ts",
     "../src/render/chaseCamera.ts",
     "../src/render/tyreSmoke.ts",

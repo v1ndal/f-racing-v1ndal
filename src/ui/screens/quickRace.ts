@@ -5,7 +5,7 @@ import { CARS, getCar, getCarClass } from '../../data/cars';
 import { TRACK_SPECS, getTrackGeometry } from '../../data/tracks';
 import { WEATHER, getWeather } from '../../data/weather';
 import { formatLapTime, formatPower, formatSpeed } from '../../core/format';
-import { card, chip, h, icon, numberField, pick, sectionHeader, slider, trackMap } from '../dom';
+import { card, chip, h, icon, numberField, pick, sectionHeader, slider, toggle, trackMap } from '../dom';
 import type { UiContext } from '../app';
 
 const WEATHER_CODE: Record<string, string> = {
@@ -181,6 +181,14 @@ export function renderQuickRace(context: UiContext): HTMLElement {
         max: 30,
         format: (value) => `${value}`,
         onCommit: (value) => updateQuickRace({ opponents: value }),
+      }),
+      toggle({
+        label: state.settings.language === 'ru' ? 'Режим NASCAR · плотный пелотон' : 'NASCAR mode · close pack racing',
+        value: state.quickRace.nascarMode,
+        hint: state.settings.language === 'ru'
+          ? 'Слипстрим, плотная борьба, жёлтые флаги и рестарт пелотона. Можно выключить в любой момент.'
+          : 'Drafting, close pack racing, cautions and pack restarts. Can be switched off any time.',
+        onChange: (nascarMode) => updateQuickRace({ nascarMode }),
       }),
       slider({
         label: t('screen.quickRace.difficulty'),

@@ -1781,3 +1781,4 @@ body.reduce-motion * { animation-duration: 0.01ms !important; transition-duratio
   .drive-camera-button { padding: 7px 10px; }
   .drive-flag-message { display: none; }
 }
+.drive-map-opponent { fill: #e6c253; stroke: rgba(8, 10, 14, .92); stroke-width: .8; opacity: .9; }

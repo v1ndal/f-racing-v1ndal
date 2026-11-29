@@ -159,6 +159,8 @@ export interface TrackSpec {
   controlPoints: TrackPoint[];
   /** Total elevation change, metres (visual only for now). */
   elevationM: number;
+  /** Superelevation on banked oval turns; zero/omitted on flat circuits. */
+  bankingDeg?: number;
   /** Fraction of the lap where each sector ends (last sector ends at 1). */
   sectorSplits: [number, number, number];
   /** Track-record reference used for the "target lap" display, seconds. */
@@ -431,6 +433,8 @@ export interface Profile {
 }
 
 export interface QuickRaceConfig {
+  /** NASCAR pack-racing rules: tight drafting field, cautions and restart behaviour. */
+  nascarMode: boolean;
   opponents: number;
   /** 0..100 — AI skill, 100 = alien. */
   difficulty: number;
@@ -508,6 +512,7 @@ export interface AppState {
 /** Immutable description of a session handed to the simulation layer. */
 export interface SessionLaunchRequest {
   id: string;
+  nascarMode: boolean;
   createdAt: number;
   mode: 'quick-race' | 'weekend';
   car: CarSpec;
