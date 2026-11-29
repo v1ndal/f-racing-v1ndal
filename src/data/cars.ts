@@ -6,6 +6,7 @@ import type { CarClass, CarSpec } from '../core/types';
  */
 export const CAR_CLASSES: CarClass[] = [
   { id: 'gt3', code: 'GT3', nameRu: 'GT3', nameEn: 'GT3', accent: '#ff4a1c' },
+  { id: 'nascar', code: 'CUP', nameRu: 'NASCAR Cup', nameEn: 'NASCAR Cup', accent: '#ffb21a' },
 ];
 
 /**
@@ -77,6 +78,47 @@ export const CARS: CarSpec[] = [
       'Мягкая аэродинамика, злые тормоза и электроника, которую надо уметь отключать. Эталон класса GT3.',
     blurbEn:
       'Compliant aero, ferocious brakes and electronics you must learn to switch off. The GT3 benchmark.',
+  },
+  {
+    id: 'falcon-cup-nextgen',
+    name: 'Falcon Cup Next Gen',
+    shortName: 'Cup Next Gen',
+    classId: 'nascar',
+    manufacturer: 'Falcon Automotive',
+    model: 'Cup Next Gen',
+    year: 2026,
+    massKg: 1520,
+    driverMassKg: 80,
+    fuelCapacityL: 75,
+    weightDistFrontPct: 53,
+    wheelbaseMm: 2794,
+    trackWidthMm: 1900,
+    centreOfGravityMm: 520,
+    engine: {
+      layout: 'V8 · 5.8', displacementCc: 5800, aspiration: 'na',
+      peakPowerKw: 522, peakPowerRpm: 7600, peakTorqueNm: 690,
+      redlineRpm: 9000, idleRpm: 1100,
+      curve: [
+        { rpm: 1800, nm: 490 }, { rpm: 3000, nm: 600 },
+        { rpm: 5000, nm: 680 }, { rpm: 6500, nm: 690 },
+        { rpm: 7600, nm: 655 }, { rpm: 9000, nm: 520 },
+      ],
+    },
+    aero: { downforceKgAt200: 520, dragCoefficient: 0.68, frontalAreaM2: 2.25, balanceFrontPct: 47 },
+    tyre: {
+      compound: 'slick-hard', frontWidthMm: 305, rearWidthMm: 305, rimIn: 18,
+      peakMu: 1.42, peakSlipAngleDeg: 7.2, operatingTempC: [80, 115],
+      wearPerKm: 0.0022, pressureColdKpa: 172, thermalMass: 1.7,
+    },
+    drivetrain: 'rwd',
+    gearbox: { gears: 4, type: 'sequential', shiftTimeS: 0.12, ratios: [2.86, 2.02, 1.44, 1.0], finalDrive: 3.25, efficiency: 0.94 },
+    brakes: { discFrontMm: 330, discRearMm: 300, biasFrontPct: 55, maxTorqueNm: 8200 },
+    aids: [],
+    accentHex: '#f2b12c',
+    topSpeedKph: 315,
+    zeroToHundredS: 3.4,
+    blurbRu: 'Атмосферный V8, задний привод и плотная борьба в слипстриме. Гоночный силуэт Cup Next Gen для Дайтоны.',
+    blurbEn: 'A naturally aspirated V8, rear-wheel drive and close drafting. A Cup Next Gen stock car built for Daytona.',
   }
 ];
 

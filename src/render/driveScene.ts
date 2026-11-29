@@ -28,6 +28,8 @@ import {
  * of speed are what tell you whether the car is behaving. Hand-made car models
  * and lighting come later; everything here is disposable.
  */
+export type DriveCameraMode = 'chase' | 'hood' | 'cockpit';
+
 export interface DriveSceneOptions {
   geometry: TrackGeometry;
   car: CarSpec;
@@ -40,6 +42,7 @@ const CAR_ACCENT: Record<string, number> = {
   gt4: 0x39b26a,
   gt3: 0xd9432a,
   prototype: 0x8b5cf6,
+  nascar: 0xf2b12c,
 };
 
 /** Placeholder body proportions, derived from the wheelbase and track width. */
@@ -53,6 +56,7 @@ export function bodyProportions(car: CarSpec): { lengthM: number; widthM: number
     gt3: 1.16,
     f4: 0.98,
     prototype: 1.02,
+    nascar: 1.32,
   };
   return {
     lengthM: wheelbase * 1.62,
@@ -99,6 +103,9 @@ export class DriveScene {
   private brakeLights: THREE.Mesh[] = [];
   private chase = new ChaseCamera();
   private chaseTarget = new THREE.Vector3();
+  cameraMode: DriveCameraMode = 'chase';
+  private cameraPositionTarget = new THREE.Vector3();
+  private cameraLookTarget = new THREE.Vector3();
   /** What the dressing generator actually placed; surfaced for tests and HUD. */
   dressingCounts: DressingCounts | null = null;
   private bodyMaterial: THREE.MeshStandardMaterial | null = null;
@@ -134,7 +141,7 @@ export class DriveScene {
     private options: DriveSceneOptions,
   ) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.05;
@@ -370,7 +377,7 @@ export class DriveScene {
 
   private buildCar(): void {
     const car = this.options.car;
-    const accent = CAR_ACCENT[car.classId] ?? 0xcccccc;
+    const accent = Number.parseInt(car.accentHex.replace('#', ''), 16) || CAR_ACCENT[car.classId] || 0xcccccc;
     const bodyMaterial = new THREE.MeshStandardMaterial({ color: accent, roughness: 0.35, metalness: 0.45 });
     const darkMaterial = new THREE.MeshStandardMaterial({ color: 0x14171c, roughness: 0.55, metalness: 0.3 });
     const glassMaterial = new THREE.MeshStandardMaterial({
@@ -378,7 +385,8 @@ export class DriveScene {
       roughness: 0.12,
       metalness: 0.85,
       transparent: true,
-      opacity: 0.85,
+      opacity: 0.28,
+      depthWrite: false,
     });
 
     // The spec sheet has wheelbase and track width; body proportions are derived
@@ -390,13 +398,43 @@ export class DriveScene {
 
     this.bodyMaterial = bodyMaterial;
     this.bodyAccent = accent;
-    const hull = new THREE.Mesh(new THREE.BoxGeometry(length, height * 0.55, widthBody), bodyMaterial);
-    hull.position.y = height * 0.42;
+    const extrudedProfile = (points: Array<[number, number]>, depth: number): THREE.ExtrudeGeometry => {
+      const profile = new THREE.Shape();
+      profile.moveTo(points[0]![0], points[0]![1]);
+      for (const [x, y] of points.slice(1)) profile.lineTo(x, y);
+      profile.closePath();
+      const shape = new THREE.ExtrudeGeometry(profile, {
+        depth,
+        bevelEnabled: true,
+        bevelSegments: 2,
+        steps: 1,
+        bevelSize: 0.035,
+        bevelThickness: 0.025,
+        curveSegments: 8,
+      });
+      shape.translate(0, 0, -depth / 2);
+      return shape;
+    };
+    // The old full-height rectangular tub made every class read as a block.
+    // A rounded side-profile extruded across the chassis gives the GT3 and Cup
+    // silhouettes a sloping nose, low sills and a raised cabin line.
+    const bodyDepth = widthBody * 0.91;
+    const hull = new THREE.Mesh(extrudedProfile([
+      [-length * 0.52, height * 0.17], [-length * 0.49, height * 0.32],
+      [-length * 0.40, height * 0.40], [-length * 0.25, height * 0.43],
+      [length * 0.08, height * 0.43], [length * 0.26, height * 0.39],
+      [length * 0.39, height * 0.32], [length * 0.46, height * 0.25],
+      [length * 0.47, height * 0.17],
+    ], bodyDepth), bodyMaterial);
     hull.castShadow = true;
+    hull.receiveShadow = true;
     this.carGroup.add(hull);
 
-    const nose = new THREE.Mesh(new THREE.BoxGeometry(length * 0.34, height * 0.32, widthBody * 0.82), bodyMaterial);
-    nose.position.set(length * 0.42, height * 0.3, 0);
+    const nose = new THREE.Mesh(extrudedProfile([
+      [length * 0.34, height * 0.17], [length * 0.36, height * 0.28],
+      [length * 0.43, height * 0.32], [length * 0.52, height * 0.25],
+      [length * 0.53, height * 0.17],
+    ], widthBody * 0.8), bodyMaterial);
     nose.castShadow = true;
     nose.name = 'nose';
     this.carGroup.add(nose);
@@ -425,13 +463,97 @@ export class DriveScene {
     diffuser.name = 'diffuser';
     this.carGroup.add(diffuser);
 
-    const cabin = new THREE.Mesh(new THREE.BoxGeometry(length * 0.36, height * 0.42, widthBody * 0.7), glassMaterial);
-    cabin.position.set(-length * 0.04, height * 0.78, 0);
+    const isStockCar = car.classId === 'nascar';
+    const cabin = new THREE.Mesh(
+      new THREE.BoxGeometry(length * (isStockCar ? 0.39 : 0.36), height * (isStockCar ? 0.4 : 0.42), widthBody * 0.7),
+      glassMaterial,
+    );
+    cabin.position.set(-length * 0.04, height * (isStockCar ? 0.76 : 0.78), 0);
+    cabin.castShadow = true;
     this.carGroup.add(cabin);
 
+    // A real cockpit silhouette needs a sloped windscreen, rear glass and a
+    // contrasting roof, not one opaque cube. These small, angled panes catch
+    // the sun and make the stock-car and GT3 profiles read differently.
+    const windowMaterial = new THREE.MeshStandardMaterial({ color: 0x182632, roughness: 0.18, metalness: 0.35, transparent: true, opacity: 0.42, depthWrite: false });
+    const roofMaterial = new THREE.MeshStandardMaterial({ color: accent, roughness: 0.34, metalness: 0.3 });
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(length * 0.19, height * 0.07, widthBody * 0.54), roofMaterial);
+    roof.position.set(-length * 0.04, height * 0.99, 0);
+    roof.castShadow = true;
+    this.carGroup.add(roof);
+    const windshield = new THREE.Mesh(new THREE.BoxGeometry(length * 0.15, 0.035, widthBody * 0.62), windowMaterial);
+    windshield.position.set(length * 0.105, height * 0.91, 0);
+    windshield.rotation.z = -0.42;
+    this.carGroup.add(windshield);
+    const rearGlass = new THREE.Mesh(new THREE.BoxGeometry(length * 0.12, 0.035, widthBody * 0.58), windowMaterial);
+    rearGlass.position.set(-length * 0.23, height * 0.91, 0);
+    rearGlass.rotation.z = 0.48;
+    this.carGroup.add(rearGlass);
+
+    // Hood vents, side intakes, skirts, grille and LED headlamps add readable
+    // high-frequency detail without external assets or a blurry texture pack.
+    const ventMaterial = new THREE.MeshStandardMaterial({ color: 0x101319, roughness: 0.72, metalness: 0.18 });
+    const trimMaterial = new THREE.MeshStandardMaterial({ color: 0x252a32, roughness: 0.62, metalness: 0.42 });
+    const lampMaterial = new THREE.MeshStandardMaterial({ color: 0xe7f2ff, emissive: 0x82b9ff, emissiveIntensity: 0.42, roughness: 0.24 });
+    const box = (name: string, size: [number, number, number], position: [number, number, number], material: THREE.Material, rotationZ = 0) => {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(...size), material);
+      mesh.name = name;
+      mesh.position.set(...position);
+      mesh.rotation.z = rotationZ;
+      mesh.castShadow = true;
+      this.carGroup.add(mesh);
+      return mesh;
+    };
+    // Front splitter and a slightly tapered visual hood line.
+    box('grille', [0.045, height * 0.16, widthBody * 0.34], [length * 0.52, height * 0.24, 0], ventMaterial);
+    for (const side of [-1, 1]) {
+      box('headlamp', [0.045, height * 0.11, widthBody * 0.18], [length * 0.49, height * 0.43, side * widthBody * 0.29], lampMaterial);
+      box('side-skirt', [length * 0.45, 0.09, 0.08], [-length * 0.04, height * 0.13, side * widthBody * 0.49], darkMaterial);
+      box('side-intake', [0.46, height * 0.11, 0.035], [-length * 0.08, height * 0.43, side * widthBody * 0.48], ventMaterial);
+      box('fender-vent', [0.33, 0.035, 0.035], [length * 0.22, height * 0.69, side * widthBody * 0.43], trimMaterial, -0.08);
+      box('hood-louver', [0.25, 0.025, 0.055], [length * 0.28, height * 0.58, side * widthBody * 0.13], ventMaterial, -0.04);
+      box('rear-light', [0.045, height * 0.11, widthBody * 0.21], [-length * 0.52, height * 0.48, side * widthBody * 0.29], lampMaterial);
+    }
+    if (isStockCar) {
+      // Next Gen cars have a squared-off deck, a low spoiler and broad door
+      // numbers; GT3 instead gets the tall wing installed below.
+      box('cup-spoiler', [0.1, 0.16, widthBody * 0.82], [-length * 0.49, height * 0.76, 0], darkMaterial);
+      box('cup-spoiler-blade', [0.23, 0.045, widthBody * 0.92], [-length * 0.48, height * 0.84, 0], trimMaterial);
+    }
+    // A compact, generated race number and a contrasting roof panel make the
+    // livery identifiable even when the car is viewed from the chase camera.
+    const numberCanvas = document.createElement('canvas');
+    numberCanvas.width = 256; numberCanvas.height = 128;
+    const numberContext = numberCanvas.getContext('2d');
+    if (numberContext) {
+      numberContext.fillStyle = isStockCar ? '#f2b12c' : '#f4f6f8';
+      numberContext.fillRect(0, 0, 256, 128);
+      numberContext.fillStyle = isStockCar ? '#101319' : '#11151b';
+      numberContext.font = 'italic 900 92px Arial';
+      numberContext.textAlign = 'center'; numberContext.textBaseline = 'middle';
+      numberContext.fillText(isStockCar ? '24' : '21', 128, 67);
+      numberContext.font = '700 16px Arial';
+      numberContext.fillText(isStockCar ? 'FALCON CUP' : 'FALCON GT3', 128, 112);
+    }
+    const numberTexture = new THREE.CanvasTexture(numberCanvas);
+    numberTexture.colorSpace = THREE.SRGBColorSpace;
+    const decalMaterial = new THREE.MeshBasicMaterial({ map: numberTexture, side: THREE.DoubleSide, toneMapped: false });
+    for (const side of [-1, 1]) {
+      const decal = new THREE.Mesh(new THREE.PlaneGeometry(0.82, 0.41), decalMaterial);
+      decal.position.set(-length * 0.03, height * 0.53, side * (widthBody * 0.505));
+      decal.rotation.y = side > 0 ? Math.PI / 2 : -Math.PI / 2;
+      this.carGroup.add(decal);
+    }
+    const dashMaterial = new THREE.MeshStandardMaterial({ color: 0x141820, roughness: 0.8, metalness: 0.12 });
+    box('cockpit-dashboard', [0.56, 0.11, widthBody * 0.52], [length * 0.12, height * 0.65, 0], dashMaterial);
+    const steeringWheel = new THREE.Mesh(new THREE.TorusGeometry(0.19, 0.025, 8, 24), darkMaterial);
+    steeringWheel.position.set(-length * 0.12, height * 0.76, 0);
+    steeringWheel.rotation.y = Math.PI / 2;
+    this.carGroup.add(steeringWheel);
+
     // Rear wing — on every car in the garage it is the biggest visual cue of class.
-    const wing = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.06, widthBody * 1.02), darkMaterial);
-    wing.position.set(-length * 0.46, height * 0.95, 0);
+    const wing = new THREE.Mesh(new THREE.BoxGeometry(isStockCar ? 0.04 : 0.34, isStockCar ? 0.04 : 0.06, widthBody * (isStockCar ? 0.7 : 1.02)), darkMaterial);
+    wing.position.set(-length * 0.46, height * (isStockCar ? 0.83 : 0.95), 0);
     wing.castShadow = true;
     wing.name = 'rear-wing';
     this.carGroup.add(wing);
@@ -466,6 +588,16 @@ export class DriveScene {
       wheel.castShadow = true;
       const rim = new THREE.Mesh(rimGeometry, rimMaterial);
       wheel.add(rim);
+      const rotor = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.48, radius * 0.48, 0.3, 24), new THREE.MeshStandardMaterial({ color: 0x737981, roughness: 0.48, metalness: 0.82 }));
+      rotor.rotation.x = Math.PI / 2;
+      wheel.add(rotor);
+      const spokeMaterial = new THREE.MeshStandardMaterial({ color: 0xd7dde4, roughness: 0.28, metalness: 0.92 });
+      for (let spoke = 0; spoke < 8; spoke += 1) {
+        const spokeMesh = new THREE.Mesh(new THREE.BoxGeometry(0.045, radius * 0.72, 0.035), spokeMaterial);
+        spokeMesh.position.set(0, radius * 0.1, 0.16);
+        spokeMesh.rotation.z = spoke * Math.PI / 4;
+        wheel.add(spokeMesh);
+      }
       pivot.add(wheel);
       this.carGroup.add(pivot);
       this.wheels.push(wheel);
@@ -586,6 +718,11 @@ export class DriveScene {
     if (this.smokeMesh.instanceColor) this.smokeMesh.instanceColor.needsUpdate = true;
   }
 
+  setCameraMode(mode: DriveCameraMode): void {
+    this.cameraMode = mode;
+    if (mode === 'chase') this.chase = new ChaseCamera();
+  }
+
   resize(): void {
     const width = this.canvas.clientWidth || window.innerWidth;
     const height = this.canvas.clientHeight || window.innerHeight;
@@ -662,12 +799,36 @@ export class DriveScene {
       elevationM: state.elevationM,
       speedMs: state.speedMs,
     };
-    const pose = this.chase.update(car, dt);
-    this.camera.position.copy(pose.position);
-    this.chase.lookAt(car, this.chaseTarget);
-    this.camera.lookAt(this.chaseTarget);
+    if (this.cameraMode === 'chase') {
+      const pose = this.chase.update(car, dt);
+      this.camera.position.copy(pose.position);
+      this.chase.lookAt(car, this.chaseTarget);
+      this.camera.lookAt(this.chaseTarget);
+    } else {
+      const proportions = bodyProportions(this.options.car);
+      const cockpit = this.cameraMode === 'cockpit';
+      // The camera is attached to the chassis in local forward coordinates.
+      // Hood sits above the bonnet; cockpit is just behind the windscreen.
+      const localForward = cockpit ? -proportions.lengthM * 0.075 : proportions.lengthM * 0.19;
+      const localHeight = cockpit ? proportions.heightM * 0.82 : proportions.heightM * 0.78;
+      this.cameraPositionTarget.set(
+        state.x + Math.cos(state.yaw) * localForward,
+        state.elevationM + localHeight,
+        toRenderZ(state.z) - Math.sin(state.yaw) * localForward,
+      );
+      this.camera.position.lerp(this.cameraPositionTarget, Math.min(1, dt * 14));
+      const lookAhead = cockpit ? 24 : 32;
+      this.cameraLookTarget.set(
+        state.x + Math.cos(state.yaw) * lookAhead,
+        state.elevationM + localHeight - (cockpit ? 0.3 : 0.5),
+        toRenderZ(state.z) - Math.sin(state.yaw) * lookAhead,
+      );
+      this.camera.lookAt(this.cameraLookTarget);
+    }
 
-    const targetFov = 62 + Math.min(14, speed * 0.26);
+    const targetFov = this.cameraMode === 'cockpit'
+      ? 72 + Math.min(5, speed * 0.06)
+      : this.cameraMode === 'hood' ? 70 + Math.min(7, speed * 0.08) : 62 + Math.min(14, speed * 0.26);
     this.camera.fov += (targetFov - this.camera.fov) * Math.min(1, dt * 2);
     this.camera.updateProjectionMatrix();
 

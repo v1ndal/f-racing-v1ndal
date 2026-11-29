@@ -45,11 +45,14 @@ const clean = (over = {}) =>
     ...over,
   });
 
-/* -------------------------------------------------------------- one car -- */
+/* ------------------------------------------------------------ car classes -- */
 {
   const { CARS, CAR_CLASSES } = require(path.join(OUT, 'data', 'cars.js'));
-  check(CARS.length === 1 && CARS[0].id === 'falcon-gt3r', 'the garage holds exactly one car: the GT3-R', `${CARS.length}`);
-  check(CAR_CLASSES.length === 1 && CAR_CLASSES[0].id === 'gt3', 'and one class');
+  check(CARS.some((item) => item.id === 'falcon-gt3r'), 'the garage keeps its GT3 benchmark');
+  check(CARS.some((item) => item.id === 'falcon-cup-nextgen' && item.classId === 'nascar'), 'the garage includes a NASCAR Cup stock car');
+  check(CAR_CLASSES.some((item) => item.id === 'gt3') && CAR_CLASSES.some((item) => item.id === 'nascar'), 'GT3 and NASCAR classes are selectable');
+  const cup = CARS.find((item) => item.id === 'falcon-cup-nextgen');
+  check(cup.engine.displacementCc === 5800 && cup.gearbox.gears === 4 && cup.drivetrain === 'rwd', 'Cup car has a V8, four-speed and rear-wheel drive');
 }
 
 /* ------------------------------------------------------------------ aero -- */

@@ -16,6 +16,23 @@ const LAYOUTS = layouts as unknown as Record<string, LayoutFile>;
  */
 const SPECS: TrackSpec[] = [
   {
+    id: 'daytona',
+    name: 'Daytona International Speedway',
+    city: 'Daytona Beach',
+    countryRu: 'США',
+    countryEn: 'United States',
+    countryCode: 'US',
+    widthM: 15,
+    direction: 'cw',
+    controlPoints: [],
+    elevationM: 8,
+    sectorSplits: [0.34, 0.68, 1],
+    referenceLapS: 112.5,
+    accent: '#f4b429',
+    tagsRu: ['Суперспидвей', 'Бэнкинг', 'Слипстрим'],
+    tagsEn: ['Superspeedway', 'Banking', 'Drafting'],
+  },
+  {
     id: 'volkovo',
     name: 'Volkovo Circuit',
     city: 'Minsk',
